@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { CSSProperties, KeyboardEvent, MouseEvent } from 'react';
-import { ChevronLeft, ChevronRight, Volume2 } from 'lucide-react';
+import { AudioLines, ChevronLeft, ChevronRight, Volume2 } from 'lucide-react';
 import type { Instrument, Note, Project, Track } from './types';
 import { COLORS, uid } from './utils';
 import './drums.css';
@@ -16,12 +16,13 @@ export interface DrumMachineProps {
   selected: string | null;
   onChange: (project: Project) => void;
   onSelect: (trackId: string, noteId: string | null) => void;
-  onPreview: (instrumentId: string) => void;
+  onPreview: (instrumentId: string, track?: Track) => void;
   beat: number;
   activeTrackId?: string;
 }
 
 function DrumGlyph({ id }: { id: string }) {
+  if (!DRUM_IDS.includes(id)) return <AudioLines size={22} aria-hidden="true"/>;
   return <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
     {id === 'kick' && <><circle cx="12" cy="11" r="7"/><circle cx="12" cy="11" r="4.5"/><path d="m7 17-2 4m12-4 2 4m-7-10 3 3"/></>}
     {id === 'snare' && <><ellipse cx="12" cy="8" rx="8" ry="3"/><path d="M4 8v7c0 4 16 4 16 0V8M7 11v5m5-4v6m5-7v5M5 2l14 4"/></>}
@@ -37,15 +38,22 @@ export default function DrumMachine({ project, library, selected, onChange, onSe
   const [page, setPage] = useState(0);
   const grid = useRef<HTMLDivElement>(null);
   const bar = Math.min(page, Math.max(0, project.bars - 1));
-  const drums = DRUM_IDS.flatMap(id => {
+  const presets = DRUM_IDS.flatMap(id => {
     const aliases = [id, `rock-${id}`];
     const current = project.tracks.find(t => t.id === activeTrackId && aliases.includes(t.instrumentId))
       ?? project.tracks.find(t => aliases.includes(t.instrumentId));
     const instrument = library.find(item => item.id === current?.instrumentId)
       ?? library.find(item => item.id === `rock-${id}`)
       ?? library.find(item => item.id === id);
-    return instrument ? [instrument] : [];
+    return instrument ? [{ instrument, track: current }] : [];
   });
+  // Preserve the seven preset rows and give each additional percussion track its own pads.
+  const extraRows = project.tracks.flatMap(track => {
+    if (presets.some(row => row.track?.id === track.id)) return [];
+    const instrument = library.find(item => item.id === track.instrumentId);
+    return instrument?.percussive ? [{ instrument, track }] : [];
+  });
+  const drums = [...presets, ...extraRows];
   const playingBar = Number.isFinite(beat) && beat >= 0 ? Math.floor(beat / 4) : -1;
   const currentStep = playingBar === bar ? Math.floor((beat - bar * 4) * 4) : -1;
   const maxTracks = project.tracks.length >= 32;
@@ -78,7 +86,7 @@ export default function DrumMachine({ project, library, selected, onChange, onSe
       ? project.tracks.map(item => item.id === track.id ? nextTrack : item)
       : [...project.tracks, nextTrack] });
     onSelect(nextTrack.id, note.id);
-    if (instrument.installed !== false) onPreview(instrument.id);
+    if (instrument.installed !== false) onPreview(instrument.id, nextTrack);
   }
 
   function moveFocus(event: KeyboardEvent<HTMLButtonElement>, row: number, step: number) {
@@ -117,15 +125,14 @@ export default function DrumMachine({ project, library, selected, onChange, onSe
             return <span className={`drum-step-number ${offset === 0 ? 'drum-downbeat' : ''} ${step === currentStep ? 'drum-current' : ''}`} key={step}>{String(step + 1).padStart(2, '0')}</span>;
           })}</div>)}
         </div>
-        {drums.map((instrument, row) => {
-          const track = project.tracks.find(item => item.instrumentId === instrument.id);
+        {drums.map(({ instrument, track }, row) => {
           const rowSelected = !!selected && !!track?.notes.some(note => note.id === selected);
           const style = { '--drum-track-color': track?.color || instrument.color || COLORS[row % COLORS.length] } as CSSProperties;
-          return <div className={`drum-row ${rowSelected ? 'drum-row-selected' : ''} ${track?.muted ? 'drum-row-muted' : ''}`} key={instrument.id} style={style}>
+          return <div className={`drum-row ${rowSelected ? 'drum-row-selected' : ''} ${track?.muted ? 'drum-row-muted' : ''}`} key={track?.id ?? 'preset:' + instrument.id} style={style}>
             <button type="button" className="drum-instrument" aria-label={`试听${instrument.name}`} disabled={instrument.installed === false}
               title={instrument.installed === false ? '请先在音源库下载此乐器' : `试听${instrument.name}`}
               onKeyDown={event => { if (event.key === ' ' || event.key === 'Enter') event.stopPropagation(); }}
-              onClick={() => { if (track) onSelect(track.id, null); onPreview(instrument.id); }}>
+              onClick={() => { if (track) onSelect(track.id, null); onPreview(instrument.id, track); }}>
               <span className="drum-instrument-icon"><DrumGlyph id={instrument.id.replace(/^rock-/, '')}/></span>
               <span className="drum-instrument-copy"><strong>{instrument.name}</strong><small>{instrument.installed === false ? '音源未下载' : track?.muted ? '已静音' : track ? track.name : maxTracks ? '音轨已满' : '点格子添加'}</small></span>
             </button>

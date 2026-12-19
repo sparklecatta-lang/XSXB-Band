@@ -1,5 +1,18 @@
 # CC0 音源目录与来源
 
+## 实录扩展
+
+本次扩展增加 36 个音色，含 13 个旋律音色、11 个打击乐和 12 个音效组，共 482 份源录音，408,328,682 字节。原录音由 Versilian Studios、Sam Gossner 及各库贡献者提供。下表固定至采样所用提交。
+
+| 项目 | 文件 | 许可依据 |
+|---|---:|---|
+| [VCSL](https://github.com/sgossner/VCSL/tree/c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e) | 282 | [CC0 1.0](https://github.com/sgossner/VCSL/blob/c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e/LICENSE) · [项目说明](https://github.com/sgossner/VCSL/blob/c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e/README.md) |
+| [VSCO-2-CE](https://github.com/sgossner/VSCO-2-CE/tree/440300901dfe9275fd84e0b7763af1f8443ae62e) | 200 | [CC0 1.0](https://github.com/sgossner/VSCO-2-CE/blob/440300901dfe9275fd84e0b7763af1f8443ae62e/LICENSE) · [项目说明](https://github.com/sgossner/VSCO-2-CE/blob/440300901dfe9275fd84e0b7763af1f8443ae62e/README.md) |
+
+[清单](../public/library.json) 中从 solo-violin 至 fx-gong 的 samples 逐条列出固定原始网址、文件字节数、SHA-256、映射根音、需要的音分校正、力度区间及轮替序号。音高由起音后的短时频谱和谐波估计，按各奏法复核八度。单簧管 F#5 长音实际约为 MIDI 89.01，映射 89。木琴弱击 G3 实测约为 66.13，按同组的 67 统一键位并升高 87 音分。打击和音效按原速触发，60 为触发键。录音留在本机的 data/samples 下，发布项目仅携带清单。
+
+[音色、奏法和音域](../skills/xsxb-band/references/composition.md#实录扩展)。
+
 > 2026-10-06 更新：为嘻哈新增 TR-808 鼓组与低音（tidalcycles/sounds-tr808-fischer，CC0）、颤音琴、FM 电钢琴、卡林巴、次中音萨克斯（VCSL，CC0），并给分层踩镲 / 军鼓增加开镲、边框重击、鼓边敲击；目录现为 42 种乐器。来源、实测音高与限制见 [HIPHOP-SOURCES.md](HIPHOP-SOURCES.md)。
 
 > 2026-10-05 更新：目录已扩充为 32 种乐器、2 个箱体 IR、4 个 NAM 箱头模型，共 1,702 个文件（约 1,148 MiB）。弦乐组、长笛、马林巴已换成多力度、多轮替的完整录音，并新增大提琴组、竖琴、圆号、小号、长号、定音鼓、大锣、实心电吉他直录、越南筝、笛子、二胡。新增来源、实测音高、调音校正与 NAM 模型的 GPL-3.0 许可见 [REALISM-SOURCES.md](REALISM-SOURCES.md)。下文为此前 21 种乐器的原始记录，其中 strings、flute、marimba 三项的逐文件表已被新版本取代。

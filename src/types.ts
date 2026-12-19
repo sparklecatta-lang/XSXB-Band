@@ -81,6 +81,8 @@ export interface Instrument {
   defaultArticulation?: string;
   percussive?: boolean;
   gmProgram?: number;
+  /** Channel 10 approximation for a recorded percussion or effects instrument. */
+  gmDrumNote?: number;
   attack?: number;
   release?: number;
   /** Local-only instrument from data/user-instruments (e.g. your own voice); never downloaded or published. */

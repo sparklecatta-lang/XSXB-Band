@@ -40,6 +40,49 @@
 
 分层采样由 velocity 决定，播放器负责真实录音轮替，不要把轮替编号写进音符。音符 `articulation` 优先于轨道默认奏法。切换乐器时清除或更新不兼容的奏法。
 
+## 实录扩展
+
+读实时清单，按录音范围写旋律，优先在所选奏法实际采样音域内写作。短音重复用原始力度和轮替，轨道或单音的 articulation 填表中的英文值。打击乐和音效以 MIDI 60 触发，单次采样自然播放最长 12 秒。剧烈敲击在口播换气和画面切点使用。海浪鼓为乐器模拟海浪，制动鼓为物体敲击或弓擦录音。拟音用于节奏与转场，现场声需要对应现场录音。MIDI 用相近鼓键记录时间，真实音色请导出 WAV。
+
+| ID | 名称 | 奏法 | MIDI 范围 | 适用场景 |
+|---|---|---|---|---|
+| solo-violin | 独奏小提琴 | 揉弦 vibrato、拨弦 pizzicato、跳弓 spiccato | 55–96 | 揉弦主旋律、拨弦问答和紧凑跳弓 |
+| viola-section | 中提琴组 | 揉弦长音 sustain、跳弓 spiccato | 48–86 | 中声部铺底与跳弓节奏 |
+| clarinet | 单簧管 | 长音 sustain、短音 staccato | 50–89 | 温暖木管主奏、轻喜剧短句 |
+| bassoon | 巴松管 | 长音 sustain、短音 staccato | 34–75 | 低音木管、滑稽停顿和反问 |
+| tuba | 大号 | 长音 sustain、短音 staccato | 34–62 | 低音铜管、进行曲重音 |
+| harmonica | 口琴 | 直音 straight、颤音 vibrato | 60–96 | 民谣、轻快旋律和颤音收尾 |
+| ocarina | 陶笛 | 默认 | 69–85 | 轻柔叙事和留白 |
+| psaltery | 萨尔特里琴 | 拨弦 pluck、长弓 bow | 70–90 | 古风拨弦与弓奏纹理 |
+| glockenspiel | 钟琴 | 默认 | 79–108 | 明亮提示、文字出现和高音点缀 |
+| xylophone | 木琴 | 硬槌 hard、软槌 soft | 67–108 | 漫画动作、跳跃旋律 |
+| hand-chimes | 手持音管 | 默认 | 60–96 | 清脆和弦、章节提示 |
+| wine-glass | 玻璃杯摩擦音 | 默认 | 75–86 | 空灵高音和悬念铺底 |
+| balafon | 巴拉风木琴 | 默认 | 61–89 | 西非节奏动机与切分 |
+| cajon | 箱鼓 | 击法1 hit1、击法2 hit2、击法3 hit3 | 60 单次触发 | 原声律动、轻快流行 |
+| darbuka | 达布卡鼓 | 击法1 hit1、击法2 hit2、击法3 hit3、击法4 hit4、击法5 hit5 | 60 单次触发 | 中东手鼓节奏与快速过门 |
+| orchestral-bass-drum | 交响大鼓 | 默认 | 60 单次触发 | 产品亮相、工业重拍 |
+| slit-drum | 木缝鼓 | 高音 high、低音 low | 60 单次触发 | 高低呼应、机械节奏 |
+| triangle | 三角铁 | 开放 ring、闷击 mute、滚奏 roll | 60 单次触发 | 清亮提示、确认和点缀 |
+| agogo | 阿戈戈双铃 | 高音 high、低音 low | 60 单次触发 | 拉丁双铃、错拍节奏 |
+| cowbell | 牛铃 | 开放 ring、闷击 mute、双击 double | 60 单次触发 | 节拍强调、切分打击 |
+| cabasa | 卡巴萨 | 摩擦 rub、敲击 hit | 60 单次触发 | 沙粒摩擦和反拍律动 |
+| claves | 响棒 | 响棒一 one、响棒二 two | 60 单次触发 | 短促对点、文字弹出 |
+| guiro | 刮瓜 | 快刮 fast、中速 med、慢刮 slow、敲击 hit | 60 单次触发 | 拉丁刮奏与转场 |
+| woodblock | 木块 | 默认 | 60 单次触发 | 节奏点击和计数 |
+| fx-anvil | 铁砧敲击 | 击法1 hit1、击法2 hit2、击法3 hit3 | 60 单次触发 | 金属撞击、工序重拍 |
+| fx-brake-drum | 制动鼓金属声 | 锤击 hammer、软槌 yarn、弓擦 bow | 60 单次触发 | 金属锤击、软槌和弓擦质感 |
+| fx-ratchet | 棘轮 | 摇动 crank、快转 fast、慢转 slow | 60 单次触发 | 齿轮感转动、卡点切换 |
+| fx-clack | 拍板 | 拍合 snap、轻拍 quiet | 60 单次触发 | 漫画惊叹、强调切点 |
+| fx-vibraslap | 颤击器 | 默认 | 60 单次触发 | 滑稽反转、错误示例 |
+| fx-flexatone | 弹簧片音效 | 快速 fast、拍击 slap、滑音 bend | 60 单次触发 | 滑音、漫画问号和弹跳 |
+| fx-ocean | 海浪鼓 | 波动1 wave1、波动2 wave2、波动3 wave3 | 60 单次触发 | 海浪质感和柔和过场 |
+| fx-whistle | 滚珠哨 | 短哨 short、长哨 long | 60 单次触发 | 短哨提示、开场信号 |
+| fx-train | 玩具火车哨 | 短哨 short、双哨 double、下滑 fall | 60 单次触发 | 启程、转折和趣味停顿 |
+| fx-cymbal | 吊镲渐强与刮擦 | 短渐强 short、中渐强 medium、刮擦 scrape、弓擦 bow | 60 单次触发 | 镜头推进、转场和蓄力 |
+| fx-rub | 鼓皮摩擦 | 默认 | 60 单次触发 | 低频摩擦和悬念过场 |
+| fx-gong | 铜锣刮擦 | 默认 | 60 单次触发 | 金属刮响、悬念铺垫 |
+
 ## 阿卡贝拉（只用人声）
 
 只放 `family:"vocal"` 的轨道，就是纯人声作品；也可以把人声轨和乐器混用。采样器不会唱歌词，这里做的是无词阿卡贝拉：和声垫、人声贝斯、beatbox 和无词旋律。

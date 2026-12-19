@@ -315,6 +315,80 @@ test('with autoDownload the active project fetches its samples in the background
   assert.equal((await f.request('/api/library')).body[0].installed, true);
 });
 
+test('progress includes background and queued jobs and survives a second viewer', async (t) => {
+  const gate = Promise.withResolvers();
+  const started = Promise.withResolvers();
+  const manifest = [...extendedLibrary, { ...library[0], id: 'extra', samples: [
+    { ...library[0].samples[0], url: '/samples/extra/60.wav' },
+  ] }];
+  let active = 0;
+  const f = await fixture(t, { manifest, autoDownload: true, downloader: async (_, filename, { onProgress }) => {
+    onProgress(7);
+    if (++active === 3) started.resolve();
+    await gate.promise;
+    await mkdir(path.dirname(filename), { recursive: true });
+    await writeFile(filename, wave);
+  } });
+  const ids = manifest.map(item => item.id);
+  const accepted = await f.request('/api/instruments/ensure?wait=0', 'POST', { ids });
+  assert.equal(accepted.status, 202);
+  assert.deepEqual(accepted.body.queued, ids);
+  const batch = f.request('/api/instruments/ensure', 'POST', { ids });
+  await started.promise;
+  try {
+    const snapshot = (await f.request('/api/downloads')).body;
+    assert.equal(snapshot.piano.state, 'downloading');
+    assert.equal(snapshot.piano.received, 7);
+    assert.equal(snapshot.piano.current, 0);
+    assert.equal(snapshot.extra.state, 'queued');
+    assert.deepEqual((await f.request('/api/downloads?rescan=1')).body, snapshot);
+  } finally {
+    gate.resolve();
+  }
+  assert.equal((await batch).status, 200);
+  assert.equal(active, 4);
+  assert.ok(Object.values((await f.request('/api/downloads')).body).every(item => item.state === 'ready'));
+});
+
+test('failed sample is identified, retry skips completed files and rescan detects lost files', async (t) => {
+  const first = library[0].samples[0];
+  const second = { ...first, url: '/samples/piano/72.wav' };
+  const calls = [];
+  let saved;
+  const f = await fixture(t, { manifest: [{ ...library[0], samples: [first, second] }],
+    downloader: async (sample, filename) => {
+      calls.push(sample.url);
+      if (calls.length === 2) throw new Error('interrupted');
+      await mkdir(path.dirname(filename), { recursive: true });
+      await writeFile(filename, wave);
+      saved = filename;
+    } });
+  const download = () => f.request('/api/instruments/piano/download', 'POST', {});
+  assert.equal((await download()).status, 502);
+  assert.deepEqual((await f.request('/api/downloads')).body.piano,
+    { state: 'failed', missing: [1], current: 1, received: 0, error: 'interrupted' });
+  assert.equal((await download()).status, 200);
+  assert.deepEqual(calls, [first.url, second.url, second.url]);
+  assert.deepEqual((await f.request('/api/downloads')).body.piano, { state: 'ready', missing: [] });
+  await rm(saved);
+  assert.deepEqual((await f.request('/api/downloads?rescan=1')).body.piano, { state: 'missing', missing: [1] });
+});
+
+test('rescan clears a repaired failure even if there are other files left to download', async t => {
+  const first = library[0].samples[0];
+  const second = { ...first, url: '/samples/piano/72.wav' };
+  let failedFile;
+  const f = await fixture(t, { manifest: [{ ...library[0], samples: [first, second] }],
+    downloader: async (_, filename) => {
+      failedFile = filename;
+      throw new Error('interrupted');
+    } });
+  assert.equal((await f.request('/api/instruments/piano/download', 'POST', {})).status, 502);
+  await mkdir(path.dirname(failedFile), { recursive: true });
+  await writeFile(failedFile, wave);
+  assert.deepEqual((await f.request('/api/downloads?rescan=1')).body.piano, { state: 'missing', missing: [1] });
+});
+
 test('samples only download on request; concurrent requests are deduplicated and cached', async (t) => {
   let downloads = 0;
   const f = await fixture(t, { downloader: async (sample, filename) => {
@@ -354,13 +428,35 @@ test('real downloader validates file length and SHA-256, writes atomically, and 
     assert.ok(options.signal instanceof AbortSignal);
     return new Response(wave, { status: 200, headers: { 'content-length': String(wave.length) } });
   };
-  await downloadSample(sample, filename, { fetchImpl });
+  const progress = [];
+  await downloadSample(sample, filename, { fetchImpl, onProgress: bytes => progress.push(bytes) });
+  assert.equal(progress.at(-1), wave.length);
   assert.deepEqual(await readFile(filename), wave);
   await assert.rejects(downloadSample({ ...sample, sha256: 'bad' }, filename, { fetchImpl }), /SHA-256/);
   await assert.rejects(downloadSample(sample, filename, { fetchImpl, maxBytes: 5 }), /大小限制/);
   await assert.rejects(downloadSample({ ...sample, bytes: wave.length + 1 }, filename, { fetchImpl }), /大小校验失败/);
   assert.deepEqual(await readFile(filename), wave, 'a failed update must preserve an existing sample');
   assert.deepEqual(await readdir(path.dirname(filename)), ['60.wav']);
+});
+
+test('connection reset retries the pinned GitHub file and still verifies the checksum', async t => {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'klein-download-test-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const filename = path.join(root, 'sound.wav');
+  const ref = 'a'.repeat(40);
+  const sample = { ...library[0].samples[0], sha256: createHash('sha256').update(wave).digest('hex'),
+    downloadUrl: `https://raw.githubusercontent.com/org/repo/${ref}/A%20B/sound.wav` };
+  const fetchImpl = async (url, options) => {
+    if (url.hostname === 'raw.githubusercontent.com') throw new TypeError('fetch failed', { cause: { code: 'ECONNRESET' } });
+    assert.equal(url.href, `https://api.github.com/repos/org/repo/contents/A%20B/sound.wav?ref=${ref}`);
+    assert.equal(options.headers.Accept, 'application/vnd.github.raw+json');
+    assert.equal(options.redirect, 'error');
+    return new Response(wave);
+  };
+  await downloadSample(sample, filename, { fetchImpl });
+  await assert.rejects(downloadSample({ ...sample, sha256: 'wrong' }, filename, { fetchImpl }), /SHA-256/);
+  await assert.rejects(downloadSample({ ...sample, sha256: undefined }, filename, { fetchImpl }), /ECONNRESET/);
+  assert.deepEqual(await readFile(filename), wave);
 });
 
 test('download failures do not leave a stuck in-flight entry and can be retried', async (t) => {

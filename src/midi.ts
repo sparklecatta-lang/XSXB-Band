@@ -106,7 +106,7 @@ export function exportMidi(project: Project, library: Instrument[]): Blob {
         { tick: 0, priority: -1, bytes: [0xb0 | channel, 10, clamp(Math.round((track.pan + 1) * 63.5), 0, 127)] },
       );
     }
-    const drumPitch = drumPitches[instrument.id.replace(/^(rock|tr808)-/, '')] ?? 36;
+    const drumPitch = instrument.gmDrumNote ?? drumPitches[instrument.id.replace(/^(rock|tr808)-/, '')] ?? 36;
     const notes = prepareNotes(track.notes, beats, drum
       ? note => articulationPitches[note.articulation ?? track.articulation ?? instrument.defaultArticulation ?? ''] ?? drumPitch : undefined);
     for (const note of notes) {

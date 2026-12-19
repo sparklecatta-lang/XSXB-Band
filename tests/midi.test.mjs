@@ -92,6 +92,12 @@ test('solo and mute select the same audible tracks as audio export, without inst
   assert.equal(new TextDecoder().decode(new Uint8Array(file.tracks[1][0].data)), 'bass');
 });
 
+test('recorded percussion exports its GM equivalent while the sampler uses MIDI 60', async () => {
+  const triangle = { id: 'triangle', percussive: true, gmDrumNote: 81 };
+  const file = await parse(exportMidi(project([track('triangle')]), [triangle]));
+  assert.equal(file.tracks[1].find(event => event.status === 0x99).data[0], 81);
+});
+
 test('GM percussion uses channel 10, fixed drum pitches and per-track velocity gain', async () => {
   const file = await parse(exportMidi(project(['kick', 'snare', 'hihat', 'tom', 'crash', 'clap', 'shaker'].map(id => track(id))), library));
   assert.deepEqual(file.tracks.slice(1).map(events => events.find(e => e.status === 0x99).data), [
