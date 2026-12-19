@@ -45,7 +45,7 @@ async function fetchSource(upstream, sample, fetchImpl, timeoutMs) {
     // pinned GitHub object, with size and checksum validation still required.
     const match = upstream.pathname.match(/^\/([\w.-]+)\/([\w.-]+)\/([a-f0-9]{40})\/(.+)$/i);
     if (upstream.hostname !== 'raw.githubusercontent.com' || !match || !sample.bytes || !sample.sha256 ||
-        options.signal.aborted || !['ECONNRESET', 'ENOTFOUND', 'ETIMEDOUT', 'UND_ERR_CONNECT_TIMEOUT'].includes(error.cause?.code)) {
+        options.signal.aborted || !['ECONNRESET', 'ENOTFOUND', 'ETIMEDOUT', 'UND_ERR_CONNECT_TIMEOUT', 'UND_ERR_SOCKET'].includes(error.cause?.code)) {
       throw error;
     }
     const [, owner, repo, ref, file] = match;

@@ -374,6 +374,21 @@ test('failed sample is identified, retry skips completed files and rescan detect
   assert.deepEqual((await f.request('/api/downloads?rescan=1')).body.piano, { state: 'missing', missing: [1] });
 });
 
+test('rescan clears a repaired failure even if there are other files left to download', async t => {
+  const first = library[0].samples[0];
+  const second = { ...first, url: '/samples/piano/72.wav' };
+  let failedFile;
+  const f = await fixture(t, { manifest: [{ ...library[0], samples: [first, second] }],
+    downloader: async (_, filename) => {
+      failedFile = filename;
+      throw new Error('interrupted');
+    } });
+  assert.equal((await f.request('/api/instruments/piano/download', 'POST', {})).status, 502);
+  await mkdir(path.dirname(failedFile), { recursive: true });
+  await writeFile(failedFile, wave);
+  assert.deepEqual((await f.request('/api/downloads?rescan=1')).body.piano, { state: 'missing', missing: [1] });
+});
+
 test('samples only download on request; concurrent requests are deduplicated and cached', async (t) => {
   let downloads = 0;
   const f = await fixture(t, { downloader: async (sample, filename) => {

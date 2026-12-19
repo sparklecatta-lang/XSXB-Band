@@ -144,7 +144,8 @@ export default function SoundLibrary({ downloads, projectItems, initial, hasTrac
         {error && <p className="sound-error" role="alert">{error}</p>}
         <div className="sound-results" ref={list}>
           {!shown.length && <div className="no-sounds"><ListMusic size={28}/>
-            {query || family ? '没有匹配的音源' : view === 'active' ? '当前没有排队或下载中的音源' : '当前没有此类音源'}
+            {query || family ? '没有匹配的音源' : view === 'active' ? '当前没有排队或下载中的音源' :
+              view === 'failed' ? '当前没有下载失败的音源' : '当前没有此类音源'}
             <button className="text-button" onClick={() => select('all')}>浏览全部音源</button>
           </div>}
           {shown.map(item => {

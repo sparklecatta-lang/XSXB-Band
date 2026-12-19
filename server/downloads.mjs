@@ -15,7 +15,10 @@ export function createDownloads(library, root, downloader) {
     // A download may have committed a file while this scan was in flight.
     if (current === cache.get(item.id)) {
       cache.set(item.id, missing);
-      if (!missing.length && jobs.get(item.id)?.state === 'failed') jobs.delete(item.id);
+      const failure = jobs.get(item.id);
+      if (failure?.state === 'failed' && (!missing.length || ready[failure.current])) {
+        jobs.delete(item.id);
+      }
     }
     return cache.get(item.id);
   }
