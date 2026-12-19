@@ -4,7 +4,8 @@ import { randomUUID } from 'node:crypto';
 import { access, readdir } from 'node:fs/promises';
 import { validateProject } from './validation.mjs';
 import { readJson, atomicJson, serialQueue } from './storage.mjs';
-import { downloadSample, sampleInstalled, samplePath } from './download.mjs';
+import { downloadSample, samplePath } from './download.mjs';
+import { createDownloads } from './downloads.mjs';
 import { createSongStore } from './songs.mjs';
 import { mountVoiceKit } from './voice-kit.mjs';
 
@@ -60,24 +61,7 @@ export async function createApp({ root, dataDir = path.join(root, 'data'), downl
   if (!Array.isArray(requests)) throw new Error('data/requests.json 格式错误');
   const queueState = serialQueue();
   const queueRequests = serialQueue();
-  const downloads = new Map();
-  const installed = async (instrument) => (await Promise.all(instrument.samples.map((sample) => sampleInstalled(samplePath(samplesRoot, sample.url), sample)))).every(Boolean);
-  // One shared task per instrument: concurrent callers wait on the same download.
-  const install = (instrument) => {
-    if (!downloads.has(instrument.id)) {
-      const task = (async () => {
-        for (const sample of instrument.samples) {
-          const filename = samplePath(samplesRoot, sample.url);
-          if (await sampleInstalled(filename, sample)) continue;
-          if (!sample.downloadUrl) throw new Error(`个人音色「${instrument.name}」缺少本地文件 ${sample.url}，请重新生成`);
-          await downloader(sample, filename);
-        }
-      })();
-      downloads.set(instrument.id, task);
-      task.finally(() => { downloads.delete(instrument.id); }).catch(() => {});
-    }
-    return downloads.get(instrument.id);
-  };
+  const { install, installed, snapshot } = createDownloads(library, samplesRoot, downloader);
   // Every catalogue entry a project needs: track instruments plus cabinet IRs and NAM models.
   const resourcesOf = (project) => [...new Set((project?.tracks ?? []).flatMap((track) => [
     track.instrumentId,
@@ -181,6 +165,7 @@ export async function createApp({ root, dataDir = path.join(root, 'data'), downl
     if (!await songs.read(req.params.id)) return res.status(404).json({ error: '歌曲不存在' });
     return res.json({ id: req.params.id, movedTo: await songs.remove(req.params.id) });
   }));
+  app.get('/api/downloads', async (req, res) => res.json(await snapshot(req.query.rescan === '1')));
   app.get('/api/library', async (_req, res) => res.json(await Promise.all(library.map(async (instrument) => ({ ...instrument, installed: await installed(instrument) })))));
   // Download everything a project (or an explicit id list) needs; waits until done. Used by render scripts.
   app.post('/api/instruments/ensure', async (req, res) => {
@@ -188,7 +173,13 @@ export async function createApp({ root, dataDir = path.join(root, 'data'), downl
     if (!ids || ids.length > library.length || !ids.every((id) => typeof id === 'string')) return res.status(400).json({ error: '请求需要 {project} 或 {ids:[音色 ID]}' });
     const unknown = ids.filter((id) => !library.some((item) => item.id === id));
     if (unknown.length) return res.status(404).json({ error: `音色不存在：${unknown.join('、')}` });
-    const results = await ensure([...new Set(ids)]);
+    const work = ensure([...new Set(ids)]);
+    if (req.query.wait === '0') {
+      // Each failed job is retained in /api/downloads for inspection and retry.
+      work.catch(error => console.error(error));
+      return res.status(202).json({ queued: [...new Set(ids)] });
+    }
+    const results = await work;
     const failed = results.filter((item) => !item.installed);
     return res.status(failed.length ? 502 : 200).json({ instruments: results, ...(failed.length ? { error: `部分音源下载失败：${failed.map((item) => item.id).join('、')}。请检查网络后重试，已完成的音源会保留。` } : {}) });
   });

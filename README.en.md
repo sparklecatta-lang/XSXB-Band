@@ -38,7 +38,7 @@ To edit by hand, open http://127.0.0.1:4318: piano roll, drum machine, per-track
 
 ## Instruments
 
-71 instruments, plus 2 measured guitar-cabinet IRs and 4 NAM neural amp models:
+107 playable sounds including [36 new recorded instruments and effect groups](docs/SAMPLE-LICENSES.md), plus 2 measured guitar-cabinet IRs and 4 NAM neural amp models:
 
 | Group | Instruments |
 | --- | --- |

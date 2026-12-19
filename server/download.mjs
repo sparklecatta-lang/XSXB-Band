@@ -32,8 +32,30 @@ function validAudioHeader(header, extension) {
   return header.subarray(0, 3).toString() === 'ID3' || (header[0] === 0xff && (header[1] & 0xe0) === 0xe0);
 }
 
+async function fetchSource(upstream, sample, fetchImpl, timeoutMs) {
+  const options = {
+    redirect: 'error',
+    signal: AbortSignal.timeout(timeoutMs),
+    headers: { 'User-Agent': 'XSXB-Band/1.0 (CC0 sample download)' },
+  };
+  try {
+    return await fetchImpl(upstream, options);
+  } catch (error) {
+    // Some networks reset raw.githubusercontent.com. Only retry the same
+    // pinned GitHub object, with size and checksum validation still required.
+    const match = upstream.pathname.match(/^\/([\w.-]+)\/([\w.-]+)\/([a-f0-9]{40})\/(.+)$/i);
+    if (upstream.hostname !== 'raw.githubusercontent.com' || !match || !sample.bytes || !sample.sha256 ||
+        options.signal.aborted || !['ECONNRESET', 'ENOTFOUND', 'ETIMEDOUT', 'UND_ERR_CONNECT_TIMEOUT'].includes(error.cause?.code)) {
+      throw error;
+    }
+    const [, owner, repo, ref, file] = match;
+    const api = new URL(`https://api.github.com/repos/${owner}/${repo}/contents/${file}?ref=${ref}`);
+    return fetchImpl(api, { ...options, headers: { ...options.headers, Accept: 'application/vnd.github.raw+json' } });
+  }
+}
+
 /** Downloads one manifest-owned URL, using a same-directory temporary file and an atomic rename. */
-export async function downloadSample(sample, filename, { fetchImpl = fetch, maxBytes = MAX_BYTES, timeoutMs = TIMEOUT_MS } = {}) {
+export async function downloadSample(sample, filename, { fetchImpl = fetch, maxBytes = MAX_BYTES, timeoutMs = TIMEOUT_MS, onProgress } = {}) {
   const upstream = new URL(sample.downloadUrl);
   if (upstream.protocol !== 'https:' || upstream.username || upstream.password || upstream.port || upstream.hostname === 'localhost' || /^[\d.]+$/.test(upstream.hostname) || upstream.hostname.includes(':')) {
     throw new Error('音源清单仅允许公共 HTTPS 下载地址');
@@ -44,7 +66,10 @@ export async function downloadSample(sample, filename, { fetchImpl = fetch, maxB
   let file;
   let response;
   try {
-    response = await fetchImpl(upstream, { redirect: 'error', signal: AbortSignal.timeout(timeoutMs), headers: { 'User-Agent': 'XSXB-Band/1.0 (CC0 sample download)' } });
+    response = await fetchSource(upstream, sample, fetchImpl, timeoutMs);
+    if (response.status === 429 || (response.status === 403 && response.headers.get('x-ratelimit-remaining') === '0')) {
+      throw new Error('上游请求次数已达限制，请稍后重试');
+    }
     if (!response.ok || !response.body) throw new Error(`上游下载失败（HTTP ${response.status}）`);
     const contentLength = Number(response.headers.get('content-length'));
     if (contentLength > maxBytes) throw new Error('单个音源超出下载大小限制');
@@ -56,6 +81,7 @@ export async function downloadSample(sample, filename, { fetchImpl = fetch, maxB
       if (size > maxBytes) throw new Error('单个音源超出下载大小限制');
       hash.update(chunk);
       await file.write(chunk);
+      onProgress?.(size);
     }
     await file.close();
     file = null;
@@ -64,6 +90,12 @@ export async function downloadSample(sample, filename, { fetchImpl = fetch, maxB
     const header = (await readFile(temporary)).subarray(0, 12);
     if (!validAudioHeader(header, path.extname(filename).toLowerCase())) throw new Error('下载内容不是预期的音频或模型格式');
     await rename(temporary, filename);
+  } catch (error) {
+    if (error.name === 'TimeoutError') throw new Error('下载超时，请检查网络后重试', { cause: error });
+    if (error.message === 'fetch failed') {
+      throw new Error(`无法连接音源服务器（${error.cause?.code ?? upstream.hostname}），请检查网络后重试`, { cause: error });
+    }
+    throw error;
   } finally {
     if (file) await file.close();
     if (response?.body && !response.body.locked) await response.body.cancel().catch(() => {});
